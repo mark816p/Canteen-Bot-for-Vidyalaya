@@ -447,7 +447,8 @@ def scrape_menu() -> list[dict[str, str]]:
                     response = params.get("response", {})
                     parsed_url = urlsplit(response.get("url", ""))
                     if (
-                        parsed_url.hostname == "nv2apigateway.onlinevidyalaya.net"
+                        parsed_url.hostname
+                        and parsed_url.hostname.endswith("onlinevidyalaya.net")
                         and parsed_url.path.endswith("/GetCanteenMenuList")
                         and response.get("status") == 200
                     ):
