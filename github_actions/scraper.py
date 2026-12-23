@@ -431,10 +431,14 @@ def scrape_menu() -> list[dict[str, str]]:
         canteen_id = canteen_match.group(1) if canteen_match else ""
         candidate_responses = []
         parsed_records = []
+        perf_entries = []
+        api_responded = False
 
         def menu_api_loaded(d):
-            nonlocal parsed_records
-            for entry in d.get_log("performance"):
+            nonlocal parsed_records, api_responded
+            entries = d.get_log("performance")
+            perf_entries.extend(entries)
+            for entry in entries:
                 try:
                     event = json.loads(entry["message"])["message"]
                     params = event.get("params", {})
@@ -459,15 +463,22 @@ def scrape_menu() -> list[dict[str, str]]:
                         import base64
                         body = base64.b64decode(body).decode("utf-8", errors="replace")
                     parsed_records = extract_api_menu_records(json.loads(body), canteen_id, break_name)
-                    if parsed_records:
-                        return True
+                    api_responded = True
+                    return True
                 except Exception:
                     continue
             return False
 
-        if wait_for_page(driver, 15).until(menu_api_loaded):
+        try:
+            wait_for_page(driver, 15).until(menu_api_loaded)
+        except TimeoutException:
+            log("Timed out waiting for canteen API response; falling back to DOM check.")
+
+        if parsed_records:
             log(f"Scraped {len(parsed_records)} dated rows from the canteen API for the selected filters.")
             return parsed_records
+        if api_responded:
+            log("Canteen API responded with 0 matching dated rows; checking rendered page.")
 
         try:
             wait_for_page(driver).until(lambda d: any(DATE_RE.search(row.text) for row in d.find_elements(By.CSS_SELECTOR, "#canteenMenu tbody tr")))
@@ -494,7 +505,7 @@ def scrape_menu() -> list[dict[str, str]]:
             """)
             network = []
             pending_requests = {}
-            for entry in driver.get_log("performance"):
+            for entry in perf_entries + driver.get_log("performance"):
                 try:
                     event = json.loads(entry["message"])["message"]
                     params = event.get("params", {})
